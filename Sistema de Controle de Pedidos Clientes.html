@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistema Cloud Pro - Edição de Entrada</title>
+    <script src="https://www.gstatic.com/firebasejs/9.17.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.17.1/firebase-database-compat.js"></script>
+    <style>
+        * { box-sizing: border-box; }
+        body { background: #121212; font-family: 'Segoe UI', sans-serif; color: #e0e0e0; display: flex; margin: 0; height: 100vh; overflow: hidden; }
+        .painel-cadastro { width: 280px; min-width: 280px; background: #1e1e1e; padding: 15px; border-right: 1px solid #333; display: flex; flex-direction: column; gap: 8px; justify-content: space-between; }
+        .lista-pedidos { flex: 1; padding: 15px; overflow-y: auto; display: flex; flex-direction: column; }
+        input, select { padding: 8px; background: #2c2c2c; border: 1px solid #333; color: white; border-radius: 4px; font-size: 13px; outline: none; }
+        .btn-salvar { background: #03dac6; color: #000; padding: 12px; border: none; border-radius: 4px; font-weight: bold; cursor: pointer; }
+        table { width: 100%; border-collapse: collapse; font-size: 12px; }
+        th, td { border: 1px solid #333; padding: 8px; text-align: left; }
+        th { background: #2c2c2c; color: #bb86fc; position: sticky; top: 0; }
+        .status-badge { padding: 4px 8px; border-radius: 12px; font-size: 10px; cursor: pointer; font-weight: bold; border: 1px solid transparent; }
+        .st-aguardando { color: #ffb74d; border-color: #ffb74d; }
+        .st-producao { color: #64b5f6; border-color: #64b5f6; }
+        .st-disponivel { color: #81c784; border-color: #81c784; }
+        .btn-acao { border: none; padding: 6px; border-radius: 4px; cursor: pointer; margin-right: 2px; }
+        .btn-whats { background: #25D366; color: #fff; }
+        .btn-excluir { background: #cf6679; color: #000; }
+        @media (max-width: 768px) { body { flex-direction: column; overflow-y: auto; } .painel-cadastro { width: 100%; height: auto; } }
+    </style>
+</head>
+<body>
+
+<div class="painel-cadastro">
+    <div>
+        <h2 style="color:#bb86fc; font-size:18px; margin:0 0 10px 0">📝 Novo Pedido</h2>
+        <div style="display:flex; flex-direction:column; gap:6px">
+            <label style="font-size:16px; color:#bb86fc; font-weight:bold;">Nº DO PEDIDO:</label>
+            <input type="text" id="numPedido" readonly style="font-size: 26px; height: 50px; font-weight: bold; text-align: center; color: #03dac6; background: #2c2c2c; border: 2px solid #333;">
+            
+            <input type="text" id="cliente" placeholder="NOME DO CLIENTE">
+            <input type="tel" id="telefone" placeholder="WHATSAPP" onkeyup="mascaraTel(this)">
+            <input type="text" id="valorTotal" placeholder="VALOR TOTAL" oninput="mascaraMoeda(this)">
+            
+            <label style="font-size:12px; color:#888">VALOR DE ENTRADA:</label>
+            <input type="text" id="valorEntrada" placeholder="ENTRADA" oninput="mascaraMoeda(this)">
+            
+            <div style="background:#2c2c2c; padding:8px; border-radius:4px; text-align:center">
+                <span style="font-size:12px; color:#888">RESTANTE A PAGAR</span><br>
+                <span id="restante" style="color:#cf6679; font-weight:bold; font-size:24px">R$ 0,00</span>
+            </div>
+            
+            <select id="status">
+                <option value="🟡 Aguardando Pagamento">🟡 Aguardando Pagamento</option>
+                <option value="🔵 Em Produção">🔵 Em Produção</option>
+                <option value="🟢 Disponível para Retirada">🟢 Disponível para Retirada</option>
+            </select>
+            
+            <label style="font-size:12px; color:#bb86fc; font-weight:bold">📅 DATA DE ENTREGA</label>
+            <input type="text" id="dataEntrega" readonly style="color:#bb86fc; font-weight:bold; font-size: 18px; text-align: center;">
+        </div>
+    </div>
+    <button class="btn-salvar" onclick="salvarPedido()">💾 SALVAR E ENVIAR</button>
+</div>
+
+<div class="lista-pedidos">
+    <div class="controles-busca" style="display: flex; gap: 10px; margin-bottom: 15px;">
+        <input type="text" id="buscaNome" style="flex:2" placeholder="🔍 Buscar cliente..." oninput="filtrarPedidos()">
+        <select id="filtroStatus" style="flex:1" onchange="filtrarPedidos()">
+            <option value="TODOS">Todos</option>
+            <option value="🟡">🟡 Aguardando</option>
+            <option value="🔵">🔵 Produção</option>
+            <option value="🟢">🟢 Disponível</option>
+        </select>
+    </div>
+    <table>
+        <thead>
+            <tr>
+                <th>Nº</th><th>Cliente</th><th>Falta</th><th>Status</th><th>Entrega</th><th>Ações</th>
+            </tr>
+        </thead>
+        <tbody id="tabelaCorpo"></tbody>
+    </table>
+</div>
+
+<script>
+    const MINHA_CHAVE_PIX = "SEU_PIX_AQUI"; 
+
+    const firebaseConfig = {
+        apiKey: "AIzaSyADemDegMgI4T0Ic0DB60vO7oys-ZdHaQQ",
+        authDomain: "sistema-de-pedidos-b8452.firebaseapp.com",
+        databaseURL: "https://sistema-de-pedidos-b8452-default-rtdb.firebaseio.com",
+        projectId: "sistema-de-pedidos-b8452",
+        storageBucket: "sistema-de-pedidos-b8452.appspot.com",
+        messagingSenderId: "723244108980",
+        appId: "1:723244108980:web:5ecab1d40d8fcbcdfbdbe1"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+    let pedidosCache = {};
+
+    db.ref('pedidos').on('value', snap => {
+        pedidosCache = snap.val() || {};
+        filtrarPedidos();
+    });
+
+    function salvarPedido() {
+        const nome = document.getElementById('cliente').value.toUpperCase();
+        const fone = document.getElementById('telefone').value.replace(/\D/g, "");
+        if(!nome || fone.length < 10) return alert("Preencha Nome e WhatsApp!");
+        
+        const novo = {
+            numPedido: document.getElementById('numPedido').value,
+            cliente: nome,
+            telefone: fone,
+            total: document.getElementById('valorTotal').value,
+            entrada: document.getElementById('valorEntrada').value || "R$ 0,00",
+            restante: document.getElementById('restante').innerText,
+            status: document.getElementById('status').value,
+            entrega: document.getElementById('dataEntrega').value
+        };
+
+        db.ref('pedidos/' + Date.now()).set(novo).then(() => {
+            enviarWhatsDireto(novo, "CONFIRMACAO");
+            limpar();
+        });
+    }
+
+    function mudarStatus(id, atual) {
+        let p = pedidosCache[id];
+        let novaEntrada = p.entrada;
+        let novoRestante = p.restante;
+        
+        // Se estiver em Aguardando, pergunta se houve pagamento de entrada
+        if (atual.includes("🟡")) {
+            let valorInput = prompt(`O cliente pagou entrada? Digite o valor (Ex: 50,00) ou deixe como está:`, p.entrada.replace("R$", "").trim());
+            
+            if (valorInput !== null) {
+                // Formata o novo valor de entrada
+                let v = parseFloat(valorInput.replace(",", "."));
+                if(!isNaN(v)) {
+                    novaEntrada = v.toLocaleString('pt-BR', {style:'currency', currency:'BRL'});
+                    // Recalcula o restante
+                    let totalNum = parseFloat(p.total.replace(/[^\d,]/g, "").replace(",", "."));
+                    novoRestante = (totalNum - v).toLocaleString('pt-BR', {style:'currency', currency:'BRL'});
+                }
+            }
+        }
+
+        let proximo = atual.includes("🟡") ? "🔵 Em Produção" : atual.includes("🔵") ? "🟢 Disponível para Retirada" : "🟡 Aguardando Pagamento";
+        let novaData = atual.includes("🟡") ? calcularDataEntrega() : p.entrega;
+        let tipoNotificacao = atual.includes("🟡") ? "PRODUCAO" : atual.includes("🔵") ? "RETIRADA" : "CONFIRMACAO";
+
+        const pAtualizado = { ...p, status: proximo, entrega: novaData, entrada: novaEntrada, restante: novoRestante };
+
+        db.ref('pedidos/' + id).update({ 
+            status: proximo, 
+            entrega: novaData, 
+            entrada: novaEntrada, 
+            restante: novoRestante 
+        }).then(() => {
+            enviarWhatsDireto(pAtualizado, tipoNotificacao);
+        });
+    }
+
+    function enviarWhatsDireto(p, tipo) {
+        let msg = "";
+        if (tipo === "CONFIRMACAO") {
+            msg = `*PEDIDO - Nº ${p.numPedido}*\n\n*Status:* 🟡 Aguardando Pagamento\n\n*Cliente:* ${p.cliente}\n*Total:* ${p.total}\n*Recebido:* ${p.entrada}\n*Restante:* ${p.restante}\n*Entrega Prevista:* ${p.entrega}\n\n_Para iniciarmos a produção, é necessário o pagamento de 50% de entrada_`;
+        } else if (tipo === "PRODUCAO") {
+            msg = `*PEDIDO - Nº ${p.numPedido}*\n\n*Status:* 🔵 Seu pedido entrou em PRODUÇÃO! 🚀\n\n*Cliente:* ${p.cliente}\n*Total:* ${p.total}\n*Recebido:* ${p.entrada}\n*Restante:* ${p.restante}\n*Entrega Prevista:* ${p.entrega}`;
+        } else if (tipo === "RETIRADA") {
+            msg = `*PEDIDO PRONTO! - Nº ${p.numPedido}*\n\nOlá *${p.cliente}*, 🟢 Seu pedido já está Disponível para retirada!\n\n*Cliente:* ${p.cliente}\n*Total:* ${p.total}\n*Recebido:* ${p.entrada}\n*Restante:* ${p.restante}\n*Entrega Prevista:* ${p.entrega}`;
+        }
+        window.location.href = `whatsapp://send?phone=55${p.telefone}&text=${encodeURIComponent(msg)}`;
+    }
+
+    function filtrarPedidos() {
+        const termo = document.getElementById('buscaNome').value.toUpperCase();
+        const filtro = document.getElementById('filtroStatus').value;
+        const corpo = document.getElementById('tabelaCorpo');
+        corpo.innerHTML = "";
+        let maxId = 849;
+        Object.keys(pedidosCache).reverse().forEach(id => {
+            const p = pedidosCache[id];
+            if(parseInt(p.numPedido) > maxId) maxId = parseInt(p.numPedido);
+            if (p.cliente.includes(termo) && (filtro === "TODOS" || p.status.includes(filtro))) {
+                let cl = p.status.includes("🔵") ? "st-producao" : p.status.includes("🟢") ? "st-disponivel" : "st-aguardando";
+                corpo.innerHTML += `<tr><td>${p.numPedido}</td><td>${p.cliente}</td><td style="color:#cf6679; font-weight:bold">${p.restante}</td><td><span class="status-badge ${cl}" onclick="mudarStatus('${id}', '${p.status}')">${p.status}</span></td><td>${p.entrega || '--'}</td><td><button class="btn-acao btn-whats" onclick="reenviar('${id}')">📲</button><button class="btn-acao btn-excluir" onclick="excluir('${id}')">🗑️</button></td></tr>`;
+            }
+        });
+        document.getElementById('numPedido').value = (maxId + 1).toString().padStart(5, '0');
+    }
+
+    function reenviar(id) { enviarWhatsDireto(pedidosCache[id], "CONFIRMACAO"); }
+    function excluir(id) { if(confirm("Apagar pedido?")) db.ref('pedidos/' + id).remove(); }
+    
+    function mascaraMoeda(i) {
+        let v = i.value.replace(/\D/g, "");
+        i.value = (v/100).toLocaleString('pt-BR', {style:'currency', currency:'BRL'});
+        const t = parseFloat(document.getElementById('valorTotal').value.replace(/[^\d,]/g, "").replace(",",".")) || 0;
+        const e = parseFloat(document.getElementById('valorEntrada').value.replace(/[^\d,]/g, "").replace(",",".")) || 0;
+        document.getElementById('restante').innerText = (t - e).toLocaleString('pt-BR', {style:'currency', currency:'BRL'});
+    }
+    
+    function mascaraTel(v) { v.value = v.value.replace(/\D/g, "").replace(/^(\d{2})(\d)/g, "($1) $2").replace(/(\d)(\d{4})$/, "$1-$2"); }
+    function calcularDataEntrega() {
+        let d = new Date(), u = 0;
+        while (u < 5) { d.setDate(d.getDate() + 1); if (d.getDay() !== 0 && d.getDay() !== 6) u++; }
+        return d.toLocaleDateString('pt-BR');
+    }
+    function limpar() {
+        document.getElementById('cliente').value = ""; document.getElementById('telefone').value = "";
+        document.getElementById('valorTotal').value = ""; document.getElementById('valorEntrada').value = "";
+        document.getElementById('restante').innerText = "R$ 0,00";
+        document.getElementById('dataEntrega').value = calcularDataEntrega();
+    }
+    window.onload = () => { document.getElementById('dataEntrega').value = calcularDataEntrega(); };
+</script>
+</body>
+</html>
