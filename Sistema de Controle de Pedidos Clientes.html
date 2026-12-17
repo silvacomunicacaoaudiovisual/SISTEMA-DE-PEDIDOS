@@ -9,21 +9,57 @@
     <style>
         * { box-sizing: border-box; }
         body { background: #121212; font-family: 'Segoe UI', sans-serif; color: #e0e0e0; display: flex; margin: 0; height: 100vh; overflow: hidden; }
-        .painel-cadastro { width: 280px; min-width: 280px; background: #1e1e1e; padding: 15px; border-right: 1px solid #333; display: flex; flex-direction: column; gap: 8px; justify-content: space-between; }
-        .lista-pedidos { flex: 1; padding: 15px; overflow-y: auto; display: flex; flex-direction: column; }
+        .painel-cadastro { width: 300px; min-width: 300px; background: #1e1e1e; padding: 15px; border-right: 1px solid #333; display: flex; flex-direction: column; gap: 8px; justify-content: space-between; overflow-y: auto; }
+        .area-direita { flex: 1; padding: 15px; display: flex; flex-direction: column; overflow: hidden; }
         input, select { padding: 8px; background: #2c2c2c; border: 1px solid #333; color: white; border-radius: 4px; font-size: 13px; outline: none; }
+        input:focus, select:focus { border-color: #bb86fc; }
         .btn-salvar { background: #03dac6; color: #000; padding: 12px; border: none; border-radius: 4px; font-weight: bold; cursor: pointer; }
+        .btn-salvar:hover { filter: brightness(1.1); }
+        .tabela-wrap { flex: 1; overflow-y: auto; }
         table { width: 100%; border-collapse: collapse; font-size: 12px; }
         th, td { border: 1px solid #333; padding: 8px; text-align: left; }
         th { background: #2c2c2c; color: #bb86fc; position: sticky; top: 0; }
-        .status-badge { padding: 4px 8px; border-radius: 12px; font-size: 10px; cursor: pointer; font-weight: bold; border: 1px solid transparent; }
+        .status-badge { padding: 4px 8px; border-radius: 12px; font-size: 10px; cursor: pointer; font-weight: bold; border: 1px solid transparent; white-space: nowrap; }
         .st-aguardando { color: #ffb74d; border-color: #ffb74d; }
         .st-producao { color: #64b5f6; border-color: #64b5f6; }
         .st-disponivel { color: #81c784; border-color: #81c784; }
-        .btn-acao { border: none; padding: 6px; border-radius: 4px; cursor: pointer; margin-right: 2px; }
+        .btn-acao { border: none; padding: 6px 8px; border-radius: 4px; cursor: pointer; margin-right: 2px; color: #000; }
         .btn-whats { background: #25D366; color: #fff; }
-        .btn-excluir { background: #cf6679; color: #000; }
-        @media (max-width: 768px) { body { flex-direction: column; overflow-y: auto; } .painel-cadastro { width: 100%; height: auto; } }
+        .btn-excluir { background: #cf6679; }
+        .btn-novo { background: #03dac6; }
+        .btn-edit { background: #ffb74d; }
+
+        /* Abas */
+        .abas { display: flex; gap: 6px; margin-bottom: 12px; }
+        .aba { background: #2c2c2c; color: #aaa; border: 1px solid #333; padding: 9px 16px; border-radius: 6px; cursor: pointer; font-weight: bold; font-size: 13px; }
+        .aba.ativa { background: #bb86fc; color: #000; border-color: #bb86fc; }
+        .view { display: none; flex: 1; flex-direction: column; overflow: hidden; }
+        .view.ativa { display: flex; }
+        .controles-busca { display: flex; gap: 10px; margin-bottom: 12px; }
+
+        /* Autocomplete de clientes */
+        .campo-cliente { position: relative; }
+        .campo-cliente input { width: 100%; }
+        .sugestoes { position: absolute; top: 100%; left: 0; right: 0; background: #262626; border: 1px solid #bb86fc; border-radius: 4px; z-index: 50; max-height: 240px; overflow-y: auto; display: none; box-shadow: 0 6px 18px rgba(0,0,0,.5); }
+        .sugestoes.aberta { display: block; }
+        .sugestao { padding: 9px 10px; cursor: pointer; border-bottom: 1px solid #333; display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
+        .sugestao:last-child { border-bottom: none; }
+        .sugestao:hover { background: #3a3a3a; }
+        .sugestao small { color: #888; }
+        .info-cliente { font-size: 11px; min-height: 16px; }
+        .info-cliente.salvo { color: #81c784; }
+        .info-cliente.novo { color: #ffb74d; }
+        .link-cliente { cursor: pointer; text-decoration: underline dotted; }
+        .link-cliente:hover { color: #03dac6; }
+        .vazio { text-align: center; color: #777; padding: 30px; }
+        .resumo { font-size: 12px; color: #888; margin-bottom: 8px; }
+
+        @media (max-width: 768px) {
+            body { flex-direction: column; overflow-y: auto; height: auto; }
+            .painel-cadastro { width: 100%; min-width: 0; height: auto; }
+            .area-direita { overflow: visible; }
+            .tabela-wrap { overflow-x: auto; }
+        }
     </style>
 </head>
 <body>
@@ -34,25 +70,31 @@
         <div style="display:flex; flex-direction:column; gap:6px">
             <label style="font-size:16px; color:#bb86fc; font-weight:bold;">Nº DO PEDIDO:</label>
             <input type="text" id="numPedido" readonly style="font-size: 26px; height: 50px; font-weight: bold; text-align: center; color: #03dac6; background: #2c2c2c; border: 2px solid #333;">
-            
-            <input type="text" id="cliente" placeholder="NOME DO CLIENTE">
-            <input type="tel" id="telefone" placeholder="WHATSAPP" onkeyup="mascaraTel(this)">
+
+            <div class="campo-cliente">
+                <input type="text" id="cliente" placeholder="NOME DO CLIENTE (digite para buscar)" autocomplete="off"
+                       oninput="aoDigitarCliente()" onfocus="mostrarSugestoes()" onblur="setTimeout(fecharSugestoes,150)">
+                <div class="sugestoes" id="sugestoes"></div>
+            </div>
+            <div class="info-cliente" id="infoCliente"></div>
+
+            <input type="tel" id="telefone" placeholder="WHATSAPP" onkeyup="mascaraTel(this)" oninput="atualizarInfoCliente()">
             <input type="text" id="valorTotal" placeholder="VALOR TOTAL" oninput="mascaraMoeda(this)">
-            
+
             <label style="font-size:12px; color:#888">VALOR DE ENTRADA:</label>
             <input type="text" id="valorEntrada" placeholder="ENTRADA" oninput="mascaraMoeda(this)">
-            
+
             <div style="background:#2c2c2c; padding:8px; border-radius:4px; text-align:center">
                 <span style="font-size:12px; color:#888">RESTANTE A PAGAR</span><br>
                 <span id="restante" style="color:#cf6679; font-weight:bold; font-size:24px">R$ 0,00</span>
             </div>
-            
+
             <select id="status">
                 <option value="🟡 Aguardando Pagamento">🟡 Aguardando Pagamento</option>
                 <option value="🔵 Em Produção">🔵 Em Produção</option>
                 <option value="🟢 Disponível para Retirada">🟢 Disponível para Retirada</option>
             </select>
-            
+
             <label style="font-size:12px; color:#bb86fc; font-weight:bold">📅 DATA DE ENTREGA</label>
             <input type="text" id="dataEntrega" readonly style="color:#bb86fc; font-weight:bold; font-size: 18px; text-align: center;">
         </div>
@@ -60,28 +102,52 @@
     <button class="btn-salvar" onclick="salvarPedido()">💾 SALVAR E ENVIAR</button>
 </div>
 
-<div class="lista-pedidos">
-    <div class="controles-busca" style="display: flex; gap: 10px; margin-bottom: 15px;">
-        <input type="text" id="buscaNome" style="flex:2" placeholder="🔍 Buscar cliente..." oninput="filtrarPedidos()">
-        <select id="filtroStatus" style="flex:1" onchange="filtrarPedidos()">
-            <option value="TODOS">Todos</option>
-            <option value="🟡">🟡 Aguardando</option>
-            <option value="🔵">🔵 Produção</option>
-            <option value="🟢">🟢 Disponível</option>
-        </select>
+<div class="area-direita">
+    <div class="abas">
+        <button class="aba ativa" id="abaPedidos" onclick="trocarAba('pedidos')">📋 Pedidos</button>
+        <button class="aba" id="abaClientes" onclick="trocarAba('clientes')">👥 Clientes <span id="contClientes"></span></button>
     </div>
-    <table>
-        <thead>
-            <tr>
-                <th>Nº</th><th>Cliente</th><th>Falta</th><th>Status</th><th>Entrega</th><th>Ações</th>
-            </tr>
-        </thead>
-        <tbody id="tabelaCorpo"></tbody>
-    </table>
+
+    <!-- PEDIDOS -->
+    <div class="view ativa" id="viewPedidos">
+        <div class="controles-busca">
+            <input type="text" id="buscaNome" style="flex:2" placeholder="🔍 Buscar cliente..." oninput="filtrarPedidos()">
+            <select id="filtroStatus" style="flex:1" onchange="filtrarPedidos()">
+                <option value="TODOS">Todos</option>
+                <option value="🟡">🟡 Aguardando</option>
+                <option value="🔵">🔵 Produção</option>
+                <option value="🟢">🟢 Disponível</option>
+            </select>
+        </div>
+        <div class="tabela-wrap">
+            <table>
+                <thead>
+                    <tr><th>Nº</th><th>Cliente</th><th>Falta</th><th>Status</th><th>Entrega</th><th>Ações</th></tr>
+                </thead>
+                <tbody id="tabelaCorpo"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- CLIENTES -->
+    <div class="view" id="viewClientes">
+        <div class="controles-busca">
+            <input type="text" id="buscaCliente" style="flex:1" placeholder="🔍 Buscar cliente por nome ou telefone..." oninput="renderClientes()">
+        </div>
+        <div class="resumo">Clique no nome do cliente (ou em ➕) para lançar um novo pedido.</div>
+        <div class="tabela-wrap">
+            <table>
+                <thead>
+                    <tr><th>Cliente</th><th>WhatsApp</th><th>Pedidos</th><th>Total gasto</th><th>Último pedido</th><th>Ações</th></tr>
+                </thead>
+                <tbody id="tabelaClientes"></tbody>
+            </table>
+        </div>
+    </div>
 </div>
 
 <script>
-    const MINHA_CHAVE_PIX = "SEU_PIX_AQUI"; 
+    const MINHA_CHAVE_PIX = "SEU_PIX_AQUI";
 
     const firebaseConfig = {
         apiKey: "AIzaSyADemDegMgI4T0Ic0DB60vO7oys-ZdHaQQ",
@@ -96,17 +162,144 @@
     firebase.initializeApp(firebaseConfig);
     const db = firebase.database();
     let pedidosCache = {};
+    let clientesCache = {};
+    let pedidosCarregados = false, clientesCarregados = false, importacaoFeita = false;
 
+    // ---------- Firebase listeners ----------
     db.ref('pedidos').on('value', snap => {
         pedidosCache = snap.val() || {};
+        pedidosCarregados = true;
         filtrarPedidos();
+        renderClientes();
+        atualizarInfoCliente();
+        importarClientesAntigos();
     });
 
+    db.ref('clientes').on('value', snap => {
+        clientesCache = snap.val() || {};
+        clientesCarregados = true;
+        renderClientes();
+        atualizarInfoCliente();
+        importarClientesAntigos();
+    });
+
+    // Na primeira vez, cria os clientes a partir dos pedidos que já existem
+    function importarClientesAntigos() {
+        if (importacaoFeita || !pedidosCarregados || !clientesCarregados) return;
+        importacaoFeita = true;
+        db.ref('config/clientesImportados').once('value').then(s => {
+            if (s.val()) return;
+            const novos = {};
+            Object.keys(pedidosCache).forEach(id => {
+                const p = pedidosCache[id];
+                if (p.telefone && !clientesCache[p.telefone] && !novos[p.telefone]) {
+                    novos[p.telefone] = { nome: p.cliente, telefone: p.telefone, criadoEm: Number(id) || Date.now() };
+                }
+            });
+            const ops = Object.keys(novos).map(t => db.ref('clientes/' + t).set(novos[t]));
+            Promise.all(ops).then(() => db.ref('config/clientesImportados').set(true));
+        });
+    }
+
+    // ---------- Utilidades ----------
+    function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+    function soDigitos(s) { return String(s || "").replace(/\D/g, ""); }
+    function moedaParaNumero(s) { return parseFloat(String(s || "").replace(/[^\d,]/g, "").replace(",", ".")) || 0; }
+    function numeroParaMoeda(n) { return n.toLocaleString('pt-BR', {style:'currency', currency:'BRL'}); }
+    function foneBonito(t) {
+        t = soDigitos(t);
+        if (t.length === 11) return `(${t.slice(0,2)}) ${t.slice(2,7)}-${t.slice(7)}`;
+        if (t.length === 10) return `(${t.slice(0,2)}) ${t.slice(2,6)}-${t.slice(6)}`;
+        return t;
+    }
+    function dataBonita(ms) { return ms ? new Date(Number(ms)).toLocaleDateString('pt-BR') : '--'; }
+
+    // Estatísticas de cada cliente, calculadas a partir dos pedidos
+    function estatisticasCliente(tel) {
+        let qtd = 0, total = 0, ultimo = 0;
+        Object.keys(pedidosCache).forEach(id => {
+            const p = pedidosCache[id];
+            if (p.telefone === tel) {
+                qtd++;
+                total += moedaParaNumero(p.total);
+                if (Number(id) > ultimo) ultimo = Number(id);
+            }
+        });
+        return { qtd, total, ultimo };
+    }
+
+    // ---------- Abas ----------
+    function trocarAba(nome) {
+        document.getElementById('viewPedidos').classList.toggle('ativa', nome === 'pedidos');
+        document.getElementById('viewClientes').classList.toggle('ativa', nome === 'clientes');
+        document.getElementById('abaPedidos').classList.toggle('ativa', nome === 'pedidos');
+        document.getElementById('abaClientes').classList.toggle('ativa', nome === 'clientes');
+    }
+
+    // ---------- Autocomplete / seleção de cliente ----------
+    function listaClientesOrdenada() {
+        return Object.keys(clientesCache).map(t => ({ ...clientesCache[t], telefone: t }))
+            .sort((a, b) => (a.nome || "").localeCompare(b.nome || ""));
+    }
+
+    function aoDigitarCliente() {
+        const campo = document.getElementById('cliente');
+        campo.value = campo.value.toUpperCase();
+        mostrarSugestoes();
+        atualizarInfoCliente();
+    }
+
+    function mostrarSugestoes() {
+        const termo = document.getElementById('cliente').value.trim().toUpperCase();
+        const box = document.getElementById('sugestoes');
+        const achados = listaClientesOrdenada()
+            .filter(c => !termo || (c.nome || "").toUpperCase().includes(termo) || c.telefone.includes(soDigitos(termo) || '@@'))
+            .slice(0, 8);
+        if (!achados.length) { box.classList.remove('aberta'); box.innerHTML = ""; return; }
+        box.innerHTML = achados.map(c =>
+            `<div class="sugestao" onmousedown="usarCliente('${c.telefone}')"><span>${esc(c.nome)}</span><small>${foneBonito(c.telefone)}</small></div>`
+        ).join("");
+        box.classList.add('aberta');
+    }
+
+    function fecharSugestoes() { document.getElementById('sugestoes').classList.remove('aberta'); }
+
+    // Preenche o formulário com um cliente salvo e deixa pronto para lançar o pedido
+    function usarCliente(tel, nomeAlternativo) {
+        const c = clientesCache[tel];
+        document.getElementById('cliente').value = c ? c.nome : (nomeAlternativo || "");
+        const campoTel = document.getElementById('telefone');
+        campoTel.value = tel;
+        mascaraTel(campoTel);
+        fecharSugestoes();
+        atualizarInfoCliente();
+        trocarAba('pedidos');
+        document.getElementById('valorTotal').focus();
+    }
+
+    function atualizarInfoCliente() {
+        const info = document.getElementById('infoCliente');
+        const tel = soDigitos(document.getElementById('telefone').value);
+        const nome = document.getElementById('cliente').value.trim();
+        if (tel.length >= 10 && clientesCache[tel]) {
+            const e = estatisticasCliente(tel);
+            info.className = 'info-cliente salvo';
+            info.textContent = `✅ Cliente salvo · ${e.qtd} pedido(s) · total ${numeroParaMoeda(e.total)}`;
+        } else if (nome || tel) {
+            info.className = 'info-cliente novo';
+            info.textContent = '🆕 Cliente novo — será salvo ao lançar o pedido';
+        } else {
+            info.className = 'info-cliente';
+            info.textContent = '';
+        }
+    }
+
+    // ---------- Pedidos ----------
     function salvarPedido() {
-        const nome = document.getElementById('cliente').value.toUpperCase();
-        const fone = document.getElementById('telefone').value.replace(/\D/g, "");
-        if(!nome || fone.length < 10) return alert("Preencha Nome e WhatsApp!");
-        
+        const nome = document.getElementById('cliente').value.trim().toUpperCase();
+        const fone = soDigitos(document.getElementById('telefone').value);
+        if (!nome || fone.length < 10) return alert("Preencha Nome e WhatsApp!");
+
         const novo = {
             numPedido: document.getElementById('numPedido').value,
             cliente: nome,
@@ -118,7 +311,15 @@
             entrega: document.getElementById('dataEntrega').value
         };
 
-        db.ref('pedidos/' + Date.now()).set(novo).then(() => {
+        const agora = Date.now();
+        const dadosCliente = clientesCache[fone]
+            ? { nome: nome, ultimoPedido: agora }
+            : { nome: nome, telefone: fone, criadoEm: agora, ultimoPedido: agora };
+
+        Promise.all([
+            db.ref('pedidos/' + agora).set(novo),
+            db.ref('clientes/' + fone).update(dadosCliente)
+        ]).then(() => {
             enviarWhatsDireto(novo, "CONFIRMACAO");
             limpar();
         });
@@ -128,19 +329,17 @@
         let p = pedidosCache[id];
         let novaEntrada = p.entrada;
         let novoRestante = p.restante;
-        
+
         // Se estiver em Aguardando, pergunta se houve pagamento de entrada
         if (atual.includes("🟡")) {
             let valorInput = prompt(`O cliente pagou entrada? Digite o valor (Ex: 50,00) ou deixe como está:`, p.entrada.replace("R$", "").trim());
-            
+
             if (valorInput !== null) {
-                // Formata o novo valor de entrada
                 let v = parseFloat(valorInput.replace(",", "."));
-                if(!isNaN(v)) {
-                    novaEntrada = v.toLocaleString('pt-BR', {style:'currency', currency:'BRL'});
-                    // Recalcula o restante
-                    let totalNum = parseFloat(p.total.replace(/[^\d,]/g, "").replace(",", "."));
-                    novoRestante = (totalNum - v).toLocaleString('pt-BR', {style:'currency', currency:'BRL'});
+                if (!isNaN(v)) {
+                    novaEntrada = numeroParaMoeda(v);
+                    let totalNum = moedaParaNumero(p.total);
+                    novoRestante = numeroParaMoeda(totalNum - v);
                 }
             }
         }
@@ -151,11 +350,11 @@
 
         const pAtualizado = { ...p, status: proximo, entrega: novaData, entrada: novaEntrada, restante: novoRestante };
 
-        db.ref('pedidos/' + id).update({ 
-            status: proximo, 
-            entrega: novaData, 
-            entrada: novaEntrada, 
-            restante: novoRestante 
+        db.ref('pedidos/' + id).update({
+            status: proximo,
+            entrega: novaData,
+            entrada: novaEntrada,
+            restante: novoRestante
         }).then(() => {
             enviarWhatsDireto(pAtualizado, tipoNotificacao);
         });
@@ -177,42 +376,125 @@
         const termo = document.getElementById('buscaNome').value.toUpperCase();
         const filtro = document.getElementById('filtroStatus').value;
         const corpo = document.getElementById('tabelaCorpo');
-        corpo.innerHTML = "";
+        let html = "";
         let maxId = 849;
         Object.keys(pedidosCache).reverse().forEach(id => {
             const p = pedidosCache[id];
-            if(parseInt(p.numPedido) > maxId) maxId = parseInt(p.numPedido);
+            if (parseInt(p.numPedido) > maxId) maxId = parseInt(p.numPedido);
             if (p.cliente.includes(termo) && (filtro === "TODOS" || p.status.includes(filtro))) {
                 let cl = p.status.includes("🔵") ? "st-producao" : p.status.includes("🟢") ? "st-disponivel" : "st-aguardando";
-                corpo.innerHTML += `<tr><td>${p.numPedido}</td><td>${p.cliente}</td><td style="color:#cf6679; font-weight:bold">${p.restante}</td><td><span class="status-badge ${cl}" onclick="mudarStatus('${id}', '${p.status}')">${p.status}</span></td><td>${p.entrega || '--'}</td><td><button class="btn-acao btn-whats" onclick="reenviar('${id}')">📲</button><button class="btn-acao btn-excluir" onclick="excluir('${id}')">🗑️</button></td></tr>`;
+                html += `<tr>
+                    <td>${esc(p.numPedido)}</td>
+                    <td><span class="link-cliente" title="Novo pedido para este cliente" onclick="usarCliente('${esc(p.telefone)}', '${esc(p.cliente)}')">${esc(p.cliente)}</span></td>
+                    <td style="color:#cf6679; font-weight:bold">${esc(p.restante)}</td>
+                    <td><span class="status-badge ${cl}" onclick="mudarStatus('${id}', '${esc(p.status)}')">${esc(p.status)}</span></td>
+                    <td>${esc(p.entrega) || '--'}</td>
+                    <td><button class="btn-acao btn-whats" onclick="reenviar('${id}')">📲</button><button class="btn-acao btn-excluir" onclick="excluir('${id}')">🗑️</button></td>
+                </tr>`;
             }
         });
+        corpo.innerHTML = html || `<tr><td colspan="6" class="vazio">Nenhum pedido encontrado.</td></tr>`;
         document.getElementById('numPedido').value = (maxId + 1).toString().padStart(5, '0');
     }
 
     function reenviar(id) { enviarWhatsDireto(pedidosCache[id], "CONFIRMACAO"); }
-    function excluir(id) { if(confirm("Apagar pedido?")) db.ref('pedidos/' + id).remove(); }
-    
+    function excluir(id) { if (confirm("Apagar pedido?")) db.ref('pedidos/' + id).remove(); }
+
+    // ---------- Aba de clientes ----------
+    function renderClientes() {
+        const termo = document.getElementById('buscaCliente').value.trim().toUpperCase();
+        const termoNum = soDigitos(termo);
+        const corpo = document.getElementById('tabelaClientes');
+        const todos = listaClientesOrdenada();
+        document.getElementById('contClientes').textContent = todos.length ? `(${todos.length})` : "";
+
+        const lista = todos.filter(c =>
+            !termo || (c.nome || "").toUpperCase().includes(termo) || (termoNum && c.telefone.includes(termoNum))
+        );
+
+        if (!lista.length) {
+            corpo.innerHTML = `<tr><td colspan="6" class="vazio">${todos.length ? 'Nenhum cliente encontrado.' : 'Nenhum cliente salvo ainda. Ao lançar um pedido, o cliente é salvo automaticamente.'}</td></tr>`;
+            return;
+        }
+
+        corpo.innerHTML = lista.map(c => {
+            const e = estatisticasCliente(c.telefone);
+            return `<tr>
+                <td><span class="link-cliente" style="font-weight:bold" onclick="usarCliente('${c.telefone}')">${esc(c.nome)}</span></td>
+                <td>${foneBonito(c.telefone)}</td>
+                <td>${e.qtd}</td>
+                <td>${numeroParaMoeda(e.total)}</td>
+                <td>${dataBonita(e.ultimo)}</td>
+                <td style="white-space:nowrap">
+                    <button class="btn-acao btn-novo" title="Novo pedido" onclick="usarCliente('${c.telefone}')">➕</button>
+                    <button class="btn-acao btn-whats" title="Abrir WhatsApp" onclick="abrirWhats('${c.telefone}')">📲</button>
+                    <button class="btn-acao btn-edit" title="Editar" onclick="editarCliente('${c.telefone}')">✏️</button>
+                    <button class="btn-acao btn-excluir" title="Excluir cliente" onclick="excluirCliente('${c.telefone}')">🗑️</button>
+                </td>
+            </tr>`;
+        }).join("");
+    }
+
+    function abrirWhats(tel) { window.location.href = `whatsapp://send?phone=55${tel}`; }
+
+    function editarCliente(tel) {
+        const c = clientesCache[tel];
+        if (!c) return;
+        const nome = prompt("Nome do cliente:", c.nome);
+        if (nome === null) return;
+        const foneNovo = soDigitos(prompt("WhatsApp do cliente (com DDD):", tel));
+        if (!nome.trim() || foneNovo.length < 10) return alert("Nome e WhatsApp válidos são obrigatórios.");
+        const nomeFinal = nome.trim().toUpperCase();
+
+        if (foneNovo === tel) {
+            db.ref('clientes/' + tel).update({ nome: nomeFinal });
+        } else {
+            if (clientesCache[foneNovo]) return alert("Já existe um cliente com esse WhatsApp.");
+            const dados = { ...c, nome: nomeFinal, telefone: foneNovo };
+            db.ref('clientes/' + foneNovo).set(dados).then(() => db.ref('clientes/' + tel).remove());
+        }
+
+        // Mantém os pedidos antigos coerentes com o cadastro atualizado
+        Object.keys(pedidosCache).forEach(id => {
+            if (pedidosCache[id].telefone === tel) {
+                db.ref('pedidos/' + id).update({ cliente: nomeFinal, telefone: foneNovo });
+            }
+        });
+    }
+
+    function excluirCliente(tel) {
+        const c = clientesCache[tel];
+        if (!c) return;
+        if (confirm(`Excluir ${c.nome} da lista de clientes?\n\nOs pedidos dele continuam salvos.`)) {
+            db.ref('clientes/' + tel).remove();
+        }
+    }
+
+    // ---------- Máscaras e formulário ----------
     function mascaraMoeda(i) {
         let v = i.value.replace(/\D/g, "");
-        i.value = (v/100).toLocaleString('pt-BR', {style:'currency', currency:'BRL'});
-        const t = parseFloat(document.getElementById('valorTotal').value.replace(/[^\d,]/g, "").replace(",",".")) || 0;
-        const e = parseFloat(document.getElementById('valorEntrada').value.replace(/[^\d,]/g, "").replace(",",".")) || 0;
-        document.getElementById('restante').innerText = (t - e).toLocaleString('pt-BR', {style:'currency', currency:'BRL'});
+        i.value = numeroParaMoeda(v / 100);
+        const t = moedaParaNumero(document.getElementById('valorTotal').value);
+        const e = moedaParaNumero(document.getElementById('valorEntrada').value);
+        document.getElementById('restante').innerText = numeroParaMoeda(t - e);
     }
-    
+
     function mascaraTel(v) { v.value = v.value.replace(/\D/g, "").replace(/^(\d{2})(\d)/g, "($1) $2").replace(/(\d)(\d{4})$/, "$1-$2"); }
+
     function calcularDataEntrega() {
         let d = new Date(), u = 0;
         while (u < 5) { d.setDate(d.getDate() + 1); if (d.getDay() !== 0 && d.getDay() !== 6) u++; }
         return d.toLocaleDateString('pt-BR');
     }
+
     function limpar() {
         document.getElementById('cliente').value = ""; document.getElementById('telefone').value = "";
         document.getElementById('valorTotal').value = ""; document.getElementById('valorEntrada').value = "";
         document.getElementById('restante').innerText = "R$ 0,00";
         document.getElementById('dataEntrega').value = calcularDataEntrega();
+        atualizarInfoCliente();
     }
+
     window.onload = () => { document.getElementById('dataEntrega').value = calcularDataEntrega(); };
 </script>
 </body>
